@@ -4,6 +4,8 @@ A chave vem de st.secrets (ou do .env, no computador local).
 """
 
 import json
+import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import anthropic
@@ -16,6 +18,8 @@ import mesa
 PASTA = Path(__file__).resolve().parent
 MIN_CARACTERES = 40
 MAX_CARACTERES = 2000  # entrada curta mantém baixo o custo de cada execução
+LIMITE_DIARIO = 3  # análises por dia, somando todos os usuários
+BRASILIA = timezone(timedelta(hours=-3))
 
 
 def chave_da_api():
@@ -27,6 +31,24 @@ def chave_da_api():
     return (chave or "").strip()
 
 
+@st.cache_resource
+def contador():
+    """Compartilhado por todas as sessões; zera se o app reiniciar."""
+    return {"dia": None, "usos": 0, "trava": threading.Lock()}
+
+
+def reservar_analise():
+    """Conta mais uma análise hoje. Devolve False se o limite já foi atingido."""
+    uso, hoje = contador(), datetime.now(BRASILIA).date()
+    with uso["trava"]:
+        if uso["dia"] != hoje:
+            uso["dia"], uso["usos"] = hoje, 0
+        if uso["usos"] >= LIMITE_DIARIO:
+            return False
+        uso["usos"] += 1
+        return True
+
+
 def carregar_exemplo():
     st.session_state["decisao"] = mesa.EXEMPLO.strip()
 
@@ -36,6 +58,10 @@ def rodar(decisao):
     chave = chave_da_api()
     if not chave:
         st.error("App sem chave da API: ANTHROPIC_API_KEY não foi configurada.")
+        return None
+    # Conta antes de chamar a API: uma análise que falha no meio também pode ter custo.
+    if not reservar_analise():
+        st.error(f"O app atingiu o limite de {LIMITE_DIARIO} análises de hoje. Volte amanhã.")
         return None
     with st.status("A mesa está analisando. Costuma levar cerca de 1 minuto.", expanded=True) as andamento:
         try:
@@ -129,6 +155,7 @@ with st.expander("Como funciona"):
 3. Cada razão e condição cita os pontos de origem (D1, C2, F3...). O formato só aceita pontos que existem.
 
 **Limites**
+- O app faz até {LIMITE_DIARIO} análises por dia, somando todos os usuários.
 - É uma análise de IA, a validar. Ela pode errar contas, e duas execuções podem divergir.
 - Os quatro agentes usam o mesmo modelo ({mesa.MODELO}): há diversidade de foco, não de conhecimento.
 - A citação mostra de onde veio cada item, mas não garante que o texto seja fiel ao ponto.

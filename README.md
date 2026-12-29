@@ -37,6 +37,9 @@ também o Playwright: `pip install playwright` e `playwright install chromium`.
 
 ## Limites
 
+- O app faz até 3 análises por dia, somando todos os usuários (`LIMITE_DIARIO` em
+  `streamlit_app.py`). Análises que falham também contam, e a contagem zera se o app reiniciar. Por
+  isso, defina também um limite de gasto no Console da Anthropic.
 - É uma análise de IA, a validar. Ela pode errar contas, e duas execuções podem divergir.
 - Os quatro agentes usam o mesmo modelo (Claude Haiku): há diversidade de foco, não de conhecimento.
 - A citação mostra a origem de cada item, mas não garante que o texto seja fiel ao ponto citado.
